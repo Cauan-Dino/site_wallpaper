@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Cadastro de Usuário</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+        h2 { color: #334155; margin-bottom: 20px; text-align: center; }
+        input { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #6366f1; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: #4f46e5; }
+        #msg { margin-top: 15px; text-align: center; font-size: 0.9rem; }
+        .links { margin-top: 20px; text-align: center; }
+        a { color: #6366f1; text-decoration: none; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Criar Conta</h2>
+    <form id="cadastroForm">
+        <input type="text" id="nome_usuario" placeholder="Digite seu nome de usuário" required>
+        <button type="submit">Cadastrar</button>
+    </form>
+    <div id="msg"></div>
+    <div class="links">
+        <a href="/site/index.html">← Voltar para a Galeria</a>
+    </div>
+</div>
+<div class="links">
+    <p>Já tem uma conta? <a href="/site/upload.html">Ir para Upload</a></p>
+    <a href="/site/index.html">← Voltar para a Galeria</a>
+</div>
+<script>
+    document.getElementById('cadastroForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const nome = document.getElementById('nome_usuario').value;
+        const msgDiv = document.getElementById('msg');
+
+        try {
+            const response = await fetch('http://127.0.0.1:8000/usuarios', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usuario_nome: nome })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                msgDiv.style.color = "green";
+                msgDiv.innerText = `Usuário cadastrado com ID: ${data.id}`;
+                e.target.reset();
+            } else {
+                msgDiv.style.color = "red";
+                msgDiv.innerText = "Erro ao cadastrar usuário.";
+            }
+        } catch (err) {
+            msgDiv.style.color = "red";
+            msgDiv.innerText = "Erro de conexão com o servidor.";
+        }
+    };
+</script>
+
+</body>
+</html>

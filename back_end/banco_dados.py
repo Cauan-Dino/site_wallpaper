@@ -1,0 +1,47 @@
+from sqlalchemy.orm import Mapped,mapped_column,sessionmaker,Session,declarative_base,relationship
+from sqlalchemy import create_engine,ForeignKey
+from dotenv import load_dotenv
+import os
+import redis
+
+load_dotenv()
+
+URL_DB = os.getenv("URL_DB")
+
+engine = create_engine(URL_DB,connect_args={'check_same_thread': False})
+SessionLocal = sessionmaker(bind=engine,autoflush=False,autocommit=False)
+Base = declarative_base()
+
+# Tabela do usuario
+class DBUsuario(Base):
+    __tablename__ = 'usuario'
+    usuario_id: Mapped[int] = mapped_column(index=True,primary_key=True)
+    usuario_email: Mapped[str] = mapped_column(unique=True,index=True)
+    usuario_senha: Mapped[str] = mapped_column()
+    usuario_nome: Mapped[str] = mapped_column(index=True)
+    ativo: Mapped[bool] = mapped_column(index=True)
+
+    wallpaper = relationship('DBWallpapers',back_populates='usuario')
+
+# Tabela Wallpapers
+class DBWallpapers(Base):
+    __tablename__ = 'wallpapers'
+    wallpaper_id: Mapped[int] = mapped_column(index=True,primary_key=True)
+    wallpaper_nome: Mapped[str] = mapped_column(index=True)
+    wallpaper_genero: Mapped[str] = mapped_column(index=True)
+    url_wallpaper: Mapped[str] = mapped_column()
+    wallpaper_tamanho_arquivo: Mapped[float] = mapped_column(index=True)
+    dowloads: Mapped[int] = mapped_column(index=True,default=0)
+
+    usuario_id: Mapped[str] = mapped_column(ForeignKey('usuario.usuario_id'),index=True)
+
+    usuario = relationship('DBUsuario',back_populates='wallpaper')
+
+Base.metadata.create_all(bind=engine)
+
+def sessao_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

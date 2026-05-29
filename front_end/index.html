@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Galeria de Wallpapers</title>
+    <style>
+        :root { --primary: #6366f1; --bg: #f8fafc; --card: #ffffff; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 20px; }
+        
+        /* Cabeçalho Organizado */
+        header { display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto 30px; gap: 20px; flex-wrap: wrap; }
+        .search-bar { flex-grow: 1; display: flex; gap: 10px; }
+        input[type="text"] { flex-grow: 1; padding: 12px; border: 1px solid #ddd; border-radius: 8px; outline: none; }
+        input[type="text"]:focus { border-color: var(--primary); }
+        
+        .nav-links { display: flex; gap: 10px; }
+        .btn { padding: 12px 24px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.3s; text-decoration: none; display: inline-block; }
+        .btn-add { background: var(--primary); color: white; }
+        .btn-user { background: #10b981; color: white; }
+        .btn-search { background: #334155; color: white; }
+        .btn:hover { opacity: 0.9; transform: scale(1.02); }
+
+        /* Grade de Wallpapers */
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 25px; max-width: 1200px; margin: 0 auto; }
+        .card { background: var(--card); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); transition: transform 0.2s; }
+        .card:hover { transform: translateY(-5px); }
+        .card img { width: 100%; height: 200px; object-fit: cover; background: #eee; }
+        .card-info { padding: 15px; }
+        .card-info h3 { margin: 0 0 5px; font-size: 1.1rem; color: #1e293b; }
+        .card-info p { margin: 2px 0; color: #64748b; font-size: 0.9rem; }
+        .user-tag { color: var(--primary) !important; font-weight: bold; margin-bottom: 8px !important; display: block; }
+
+        /* Paginação */
+        .pagination { display: flex; justify-content: center; gap: 10px; margin-top: 40px; padding-bottom: 40px; }
+        .page-btn { padding: 8px 16px; border: 1px solid #ddd; background: white; border-radius: 5px; cursor: pointer; }
+        .page-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Pesquisar por gênero (ex: anime)...">
+        <button class="btn btn-search" onclick="buscar()">Pesquisar</button>
+    </div>
+    
+    <div class="nav-links">
+        <a href="/site/cadastro.html" class="btn btn-user">👤 Criar Conta</a>
+        <a href="/site/upload.html" class="btn btn-add">📤 Postar Wallpaper</a>
+    </div>
+</header>
+
+<div class="grid" id="wallpaperGrid"></div>
+<div class="pagination" id="pagination"></div>
+
+<script>
+    let paginaAtual = 1;
+    const itensPorPagina = 8;
+
+    async function carregarWallpapers(busca = "", pagina = 1) {
+        const grid = document.getElementById('wallpaperGrid');
+        grid.innerHTML = "<p>Carregando wallpapers...</p>";
+
+        try {
+            // URL ajustada para usar seu parâmetro 'genero' conforme sua rota FastAPI
+            let url = `http://127.0.0.1:8000/wallpapers?page=${pagina}&limit=${itensPorPagina}`;
+            if (busca) url += `&genero=${encodeURIComponent(busca)}`;
+
+            const response = await fetch(url);
+            const data = await response.json();
+
+            grid.innerHTML = "";
+            
+            if (!data.wallpapers || data.wallpapers.length === 0) {
+                grid.innerHTML = "<p>Nenhum wallpaper encontrado nesta categoria.</p>";
+                return;
+            }
+
+            data.wallpapers.forEach(wp => {
+                const card = `
+                    <div class="card">
+                        <img src="${wp.wallpaper_url}" alt="${wp.wallpaper_nome}" onerror="this.src='https://via.placeholder.com/300x200?text=Erro+na+Imagem'">
+                        <div class="card-info">
+                            <span class="user-tag">@${wp.nome_usuario}</span>
+                            <h3>${wp.wallpaper_nome}</h3>
+                            <p>📁 Gênero: ${wp.wallpaper_genero}</p>
+                            <p>📱 Dispositivo: ${wp.dispositivo}</p>
+                        </div>
+                    </div>
+                `;
+                grid.insertAdjacentHTML('beforeend', card);
+            });
+
+            configurarPaginacao(data.total_paginas, pagina);
+
+        } catch (error) {
+            console.error(error);
+            grid.innerHTML = "<p>Erro ao conectar com o servidor. Verifique se o backend está rodando.</p>";
+        }
+    }
+
+    function configurarPaginacao(total, atual) {
+        const pagDiv = document.getElementById('pagination');
+        pagDiv.innerHTML = "";
+        
+        if (total <= 1) return;
+
+        for (let i = 1; i <= total; i++) {
+            const btn = document.createElement('button');
+            btn.innerText = i;
+            btn.className = `page-btn ${i === atual ? 'active' : ''}`;
+            btn.onclick = () => {
+                paginaAtual = i;
+                const termo = document.getElementById('searchInput').value;
+                carregarWallpapers(termo, i);
+            };
+            pagDiv.appendChild(btn);
+        }
+    }
+
+    function buscar() {
+        paginaAtual = 1; // Reseta para a primeira página ao buscar
+        const termo = document.getElementById('searchInput').value;
+        carregarWallpapers(termo, 1);
+    }
+
+    // Carregar inicial ao abrir o site
+    carregarWallpapers();
+</script>
+</body>
+</html>

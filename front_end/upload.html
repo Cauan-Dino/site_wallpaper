@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Adicionar Wallpaper</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f8fafc; }
+        .form-card { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        input, select, button { width: 100%; padding: 10px; margin-top: 10px; border-radius: 5px; border: 1px solid #ddd; box-sizing: border-box; }
+        button { background: #6366f1; color: white; border: none; cursor: pointer; font-weight: bold; }
+        .back-link { display: block; margin-top: 20px; text-align: center; color: #6366f1; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <div class="form-card">
+        <h2>Novo Wallpaper</h2>
+        <form id="uploadForm">
+            <input type="number" name="usuario_id" placeholder="ID do Usuário" required>
+            <input type="text" name="wallpaper_nome" placeholder="Nome do Wallpaper" required>
+            <input type="text" name="wallpaper_genero" placeholder="Gênero (ex: Anime, Games)" required>
+            <select name="dispositivo">
+                <option value="Computador">Computador</option>
+                <option value="Celular">Celular</option>
+            </select>
+            <input type="file" name="file" accept="image/*" required>
+            <button type="submit">Enviar Wallpaper</button>
+        </form>
+        <div id="status"></div>
+        <a href="/site/index.html" class="back-link">← Voltar para a Galeria</a>
+        <div class="links" style="text-align: center; margin-top: 15px;">
+            <a href="/site/index.html" style="color: #6366f1; text-decoration: none;">← Ver Galeria de Wallpapers</a>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('uploadForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const status = document.getElementById('status');
+            const formData = new FormData(e.target);
+
+            try {
+                const res = await fetch('http://127.0.0.1:8000/wallpaper', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    status.innerHTML = `<p style="color:green">Sucesso! ${data.msg}</p>`;
+                    e.target.reset();
+                } else {
+                    status.innerHTML = `<p style="color:red">Erro: ${data.detail || data.erro}</p>`;
+                }
+            } catch (err) {
+                status.innerHTML = `<p style="color:red">Erro de conexão com o servidor.</p>`;
+            }
+        };
+    </script>
+</body>
+</html>
