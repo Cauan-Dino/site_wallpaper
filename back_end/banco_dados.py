@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Mapped,mapped_column,sessionmaker,Session,declarative_base,relationship
-from sqlalchemy import create_engine,ForeignKey
+from sqlalchemy import create_engine,ForeignKey,String
 from dotenv import load_dotenv
 import os
 import redis
@@ -16,9 +16,9 @@ Base = declarative_base()
 class DBUsuario(Base):
     __tablename__ = 'usuario'
     usuario_id: Mapped[int] = mapped_column(index=True,primary_key=True)
-    usuario_email: Mapped[str] = mapped_column(unique=True,index=True)
+    usuario_email: Mapped[str] = mapped_column(String(100),unique=True,index=True)
     usuario_senha: Mapped[str] = mapped_column()
-    usuario_nome: Mapped[str] = mapped_column(index=True)
+    usuario_nome: Mapped[str] = mapped_column(String(100),index=True)
     ativo: Mapped[bool] = mapped_column(index=True)
 
     wallpaper = relationship('DBWallpapers',back_populates='usuario')
@@ -27,11 +27,12 @@ class DBUsuario(Base):
 class DBWallpapers(Base):
     __tablename__ = 'wallpapers'
     wallpaper_id: Mapped[int] = mapped_column(index=True,primary_key=True)
-    wallpaper_nome: Mapped[str] = mapped_column(index=True)
-    wallpaper_genero: Mapped[str] = mapped_column(index=True)
-    url_wallpaper: Mapped[str] = mapped_column()
+    wallpaper_nome: Mapped[str] = mapped_column(String(150),index=True)
+    wallpaper_genero: Mapped[str] = mapped_column(String(100),index=True)
+    url_wallpaper: Mapped[str] = mapped_column(nullable=False)
+    thumbnail_url: Mapped[str] = mapped_column(nullable=False)
     wallpaper_tamanho_arquivo: Mapped[float] = mapped_column(index=True)
-    dowloads: Mapped[int] = mapped_column(index=True,default=0)
+    downloads: Mapped[int] = mapped_column(index=True,default=0)
 
     usuario_id: Mapped[str] = mapped_column(ForeignKey('usuario.usuario_id'),index=True)
 

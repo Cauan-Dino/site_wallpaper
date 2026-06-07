@@ -10,12 +10,14 @@ from auth_router import verificar_token_access
 from bodymodel import BODYWallpapers
 from typing import Optional
 from sqlalchemy import desc
+from tasks import processar_wallpaper_task
 
 
 wallpaper_router =APIRouter(
     prefix='/wallpaper',
     tags=['wallpapers']
 )
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -27,48 +29,50 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 async def upload_wallpaper(
     wallpaper_nome: str = Form(...),
     wallpaper_genero: str = Form(...),
-    file :UploadFile = File(...),
+    file: UploadFile = File(...),
     db: Session = Depends(sessao_db),
     token: DBUsuario = Depends(verificar_token_access)
-    ):
-    # Verifica o tamanho do arquivo
+):
+    # 1. Verifica o tamanho do arquivo
     tamanho_arquivo_kb = file.size / 1024
     limite_mb = 5
     if tamanho_arquivo_kb > limite_mb * 1024:
          raise HTTPException(
               status_code=413,
-              detail= f'Arquivo muito grande! Máximo permitido é de {limite_mb}'
+              detail=f'Arquivo muito grande! Máximo permitido é de {limite_mb}MB'
          )
+         
     extensao = file.filename.split('.')[-1].lower()
     if extensao not in ['jpg', 'jpeg', 'png']:
         raise HTTPException(status_code=400, detail="Formato de imagem inválido!")
 
-    # 2. Gerar um nome único para o arquivo (evita sobrescrever arquivos com mesmo nome)
+    # 2. Gerar um nome único e definir caminhos
     nome_arquivo = f"{uuid.uuid4()}.{extensao}"
-    caminho_final = os.path.join(UPLOAD_DIR, nome_arquivo)
+    
+    # Criamos uma pasta temporária para arquivos brutos vindo da internet
+    PASTA_TEMP = "/app/media/temp"
+    os.makedirs(PASTA_TEMP, exist_ok=True)
+    caminho_temporario = os.path.join(PASTA_TEMP, nome_arquivo)
 
-    # 3. Salvar o arquivo no disco
-    try:
-        with open(caminho_final, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-    except Exception:
-        raise HTTPException(status_code=500, detail="Erro ao salvar o arquivo.")
+    # 🌟 CORREÇÃO 1: Salvar fisicamente o arquivo temporário no disco pelo FastAPI
+    with open(caminho_temporario, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
 
-    # 4. Salvar a referência (URL/Caminho) no Banco de Dados
-    # Supondo que você tenha uma tabela DBWallpaper
-    novo_wallpaper = DBWallpapers(
-        wallpaper_nome=wallpaper_nome,
-        wallpaper_genero=wallpaper_genero,
-        wallpaper_tamanho_arquivo=round(tamanho_arquivo_kb,2),
-        url_wallpaper = f"/uploads/{nome_arquivo}",
-        usuario_id=token.usuario_id,
-        dowloads=0
-    )
-    db.add(novo_wallpaper)
-    db.commit()
-    db.refresh(novo_wallpaper)
+    # 🌟 CORREÇÃO 2: Dicionário padronizado com caminhos lógicos para o Celery
+    dict_info = {
+        'caminho_arquivo_original': caminho_temporario, # Passando o arquivo real salvo
+        'wallpaper_tamanho_arquivo': round(tamanho_arquivo_kb, 2),
+        'wallpaper_nome': wallpaper_nome,
+        'wallpaper_genero': wallpaper_genero,
+        'url_wallpaper': f"/media/wallpapers/{nome_arquivo}",
+        'url_thumbnail': f"/media/thumbnails/{nome_arquivo}", # URL lógica para o banco
+        'usuario_id': token.usuario_id
+    }
 
-    return {"message": "Wallpaper enviado com sucesso!", "url": novo_wallpaper.url_wallpaper}
+    # 🌟 CORREÇÃO 4: Adicionado o .delay() para ir para a fila real do Celery
+    processar_wallpaper_task.delay(dict_info) 
+
+    return {"message": "Wallpaper enviado com sucesso! O processamento iniciou em background."}
 
 
 
@@ -143,12 +147,12 @@ async def mostrar_wallpaper(
 
 
 # Dowload o wallpaper
-@wallpaper_router.get('/dowload/{wallpaper_id}')
-async def dowload_wallpaper(
+@wallpaper_router.get('/download/{wallpaper_id}')
+async def download_wallpaper(
     wallpaper_id: int, 
     db: Session = Depends(sessao_db)
-    ):
-    # Verifica se o wallpaper existe
+):
+    # 1. Verifica se o wallpaper existe no banco
     wallpaper = db.query(DBWallpapers).filter(DBWallpapers.wallpaper_id == wallpaper_id).first()
     if not wallpaper:
         raise HTTPException(
@@ -156,11 +160,34 @@ async def dowload_wallpaper(
             detail='Esse wallpaper não existe!'
         )
 
-    wallpaper.dowloads += 1
+    # 2. Incrementa o contador de downloads de forma segura
+    wallpaper.downloads += 1 
     db.commit()
 
-    caminho_arquivo = os.path.join(UPLOAD_DIR, os.path.basename(wallpaper.url_wallpaper))
-    return FileResponse(path=caminho_arquivo, filename=f"{wallpaper.wallpaper_nome}.png")
+    # 3. Monta o caminho apontando exatamente para onde o Celery salvou o arquivo final
+    nome_real_arquivo = os.path.basename(wallpaper.url_wallpaper)
+    
+    # Ajustado para a pasta física que configuramos no contêiner do Celery
+    PASTA_WALLPAPERS_FINAL = "/app/media/wallpapers" 
+    caminho_arquivo = os.path.join(PASTA_WALLPAPERS_FINAL, nome_real_arquivo)
+
+    # Verifica por segurança se o arquivo realmente existe fisicamente no HD antes de tentar enviar
+    if not os.path.exists(caminho_arquivo):
+        raise HTTPException(
+            status_code=404,
+            detail="O arquivo físico do wallpaper não foi encontrado no servidor."
+        )
+
+    # 4. Extrai a extensão real do arquivo (jpg, png, etc.) para o download vir perfeito
+    extensao_real = nome_real_arquivo.split('.')[-1]
+    nome_download = f"{wallpaper.wallpaper_nome}.{extensao_real}"
+
+    # 5. Retorna o arquivo binário para o navegador iniciar o download
+    return FileResponse(
+        path=caminho_arquivo, 
+        filename=nome_download,
+        media_type="application/octet-stream" # Força o navegador a baixar em vez de só abrir a imagem na aba
+    )
 
 
 

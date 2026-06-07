@@ -2,7 +2,6 @@ from fastapi import APIRouter,Depends,HTTPException
 from bodymodel import BODYUsuarioCadastro,BODYUsuarioLogin,BODYDeletarUsuario,BODYRecuperarSenha,BODYRedefinirSenha,BODYEnviarEmailParaExcluirConta,BODYConfirmarExclusaoConta
 from banco_dados import DBUsuario,Session,sessao_db
 from auth_router import criar_token_access,criar_token_refresh,verificar_token_access
-from kafka_configs.producer import enviar_tarefa
 from criptografia import criptografar_senha,bcrypt_context
 import secrets
 from fastapi.security import OAuth2PasswordRequestForm
@@ -10,6 +9,7 @@ from datetime import datetime,timedelta, timezone
 from jose import jwt, JWTError
 import os
 from dotenv import load_dotenv
+from tasks import enviar_email_para_deletar_conta,enviar_email
 
 load_dotenv()
 
@@ -71,7 +71,7 @@ async def cadastrar_usuario(body: BODYUsuarioCadastro, db: Session = Depends(ses
 @usuario_path.post('/login')
 async def login(body: BODYUsuarioLogin, db: Session = Depends(sessao_db)):
     # Verifica se o usuario existe
-    usuario = db.query(DBUsuario).filter(DBUsuario.usuario_email == body.usuario_email).first()
+    usuario = db.query(DBUsuario).filter(DBUsuario.usuario_email == body.usuario_email, DBUsuario.ativo == True).first()
     if not usuario:
         raise HTTPException(
             status_code=401,
@@ -145,7 +145,7 @@ async def recuperar_senha(
         'token':token
     }
 
-    enviar_tarefa('enviar_email',dict_info)
+    enviar_email(dict_info)
 
     return {'message':'Verifique seu email em instantes!'}
 
@@ -237,8 +237,7 @@ async def envia_email_para_excluir_conta(
         'email':body.email,
         'token':token
     }
-
-    enviar_tarefa('enviar_email_para_excluir_conta',dict_info)
+    enviar_email_para_deletar_conta.delay(dict_info)
 
     return {'message':'Confirme a exclusão da sua conta no seu email!'}
     

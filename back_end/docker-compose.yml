@@ -77,6 +77,14 @@ services:
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
     restart: unless-stopped
+  celery:
+    build: .
+    container_name: ebac_celery
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    command: celery -A celery_app worker --loglevel=info
   worker:
     container_name: worker_main
     build: .
