@@ -2,13 +2,13 @@ from celery import Celery
 import os
 from dotenv import load_dotenv
 
-load_dotenv(dotenv_path="variaveis_ambientes.env")
+load_dotenv()
 
 REDIS_HOST = os.getenv("REDIS_HOST","REDIS")
 REDIS_PORT = os.getenv("REDIS_PORT","6379")
 REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/0"
 
-celery_app = Celery(
+celery_app = Celery(        
     'tarefas_livros',
     broker=REDIS_URL,
     backend=REDIS_URL,

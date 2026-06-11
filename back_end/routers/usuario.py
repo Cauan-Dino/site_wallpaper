@@ -9,7 +9,7 @@ from datetime import datetime,timedelta, timezone
 from jose import jwt, JWTError
 import os
 from dotenv import load_dotenv
-from tasks import enviar_email_para_deletar_conta,enviar_email
+from celery_app.tasks.tasks_enviar_email import enviar_email,enviar_email_para_deletar_conta
 
 load_dotenv()
 

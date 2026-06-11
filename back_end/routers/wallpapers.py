@@ -7,11 +7,14 @@ import json
 from fastapi.responses import FileResponse
 import uuid
 from auth_router import verificar_token_access
-from bodymodel import BODYWallpapers
+from dotenv import load_dotenv
 from typing import Optional
 from sqlalchemy import desc
-from tasks import processar_wallpaper_task
+from celery_app.tasks.task_enviar_wallpaper_pro_site import processar_wallpaper_task
+from verificar_virus_no_arquivo import verificar_virus_path
+from PIL import Image
 
+load_dotenv()
 
 wallpaper_router =APIRouter(
     prefix='/wallpaper',
@@ -22,10 +25,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+PUBLIC_BASE_URL = os.getenv('PUBLIC_BASE_URL')
+MAX_UPLOAD_MB = int(os.getenv('MAX_UPLOAD_MB'))
+STORAGE_PATH = os.getenv('STORAGE_PATH','/app/media/wallpapers')
 
 
 # Envia o wallpaper pro site
-@wallpaper_router.post('/upload')
+@wallpaper_router.post("/upload")
 async def upload_wallpaper(
     wallpaper_nome: str = Form(...),
     wallpaper_genero: str = Form(...),
@@ -33,47 +39,93 @@ async def upload_wallpaper(
     db: Session = Depends(sessao_db),
     token: DBUsuario = Depends(verificar_token_access)
 ):
-    # 1. Verifica o tamanho do arquivo
-    tamanho_arquivo_kb = file.size / 1024
-    limite_mb = 5
-    if tamanho_arquivo_kb > limite_mb * 1024:
-         raise HTTPException(
-              status_code=413,
-              detail=f'Arquivo muito grande! Máximo permitido é de {limite_mb}MB'
-         )
-         
-    extensao = file.filename.split('.')[-1].lower()
-    if extensao not in ['jpg', 'jpeg', 'png']:
-        raise HTTPException(status_code=400, detail="Formato de imagem inválido!")
+    max_bytes = MAX_UPLOAD_MB * 1024 * 1024
 
-    # 2. Gerar um nome único e definir caminhos
+    # =========================
+    # VALIDAÇÃO DE EXTENSÃO
+    # =========================
+    if not file.filename or "." not in file.filename:
+        raise HTTPException(status_code=400, detail="Arquivo inválido")
+
+    extensao = file.filename.rsplit(".", 1)[-1].lower()
+
+    if extensao not in ["jpg", "jpeg", "png"]:
+        raise HTTPException(status_code=400, detail="Formato de imagem inválido")
+
+    # =========================
+    # VALIDAÇÃO MIME (anti bypass)
+    # =========================
+    if file.content_type not in ["image/jpeg", "image/png"]:
+        raise HTTPException(status_code=400, detail="MIME inválido")
+
+    # =========================
+    # PREPARAÇÃO DO ARQUIVO
+    # =========================
     nome_arquivo = f"{uuid.uuid4()}.{extensao}"
-    
-    # Criamos uma pasta temporária para arquivos brutos vindo da internet
+
     PASTA_TEMP = "/app/media/temp"
     os.makedirs(PASTA_TEMP, exist_ok=True)
+
     caminho_temporario = os.path.join(PASTA_TEMP, nome_arquivo)
 
-    # 🌟 CORREÇÃO 1: Salvar fisicamente o arquivo temporário no disco pelo FastAPI
-    with open(caminho_temporario, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    tamanho_arquivo = 0
 
-    # 🌟 CORREÇÃO 2: Dicionário padronizado com caminhos lógicos para o Celery
+    # =========================
+    # STREAMING COM LIMITE
+    # =========================
+    try:
+        with open(caminho_temporario, "wb") as buffer:
+            while chunk := await file.read(1024 * 1024):
+                tamanho_arquivo += len(chunk)
+
+                if tamanho_arquivo > max_bytes:
+                    os.remove(caminho_temporario)
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Arquivo muito grande! Máximo permitido é {MAX_UPLOAD_MB}MB"
+                    )
+
+                buffer.write(chunk)
+
+    except Exception:
+        if os.path.exists(caminho_temporario):
+            os.remove(caminho_temporario)
+        raise
+
+    # =========================
+    # VALIDAÇÃO REAL DA IMAGEM
+    # =========================
+    try:
+        with Image.open(caminho_temporario) as img:
+            img.load()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Arquivo não é uma imagem válida")
+    # =========================
+    # ANTIVÍRUS
+    # =========================
+    verificar_virus_path(caminho_temporario)
+    
+    if os.path.exists(caminho_temporario):
+        os.remove(caminho_temporario)
+
+    # =========================
+    # PAYLOAD CELERY
+    # =========================
     dict_info = {
-        'caminho_arquivo_original': caminho_temporario, # Passando o arquivo real salvo
-        'wallpaper_tamanho_arquivo': round(tamanho_arquivo_kb, 2),
-        'wallpaper_nome': wallpaper_nome,
-        'wallpaper_genero': wallpaper_genero,
-        'url_wallpaper': f"/media/wallpapers/{nome_arquivo}",
-        'url_thumbnail': f"/media/thumbnails/{nome_arquivo}", # URL lógica para o banco
-        'usuario_id': token.usuario_id
+        "caminho_arquivo_original": caminho_temporario,
+        "wallpaper_tamanho_arquivo": tamanho_arquivo,
+        "wallpaper_nome": wallpaper_nome,
+        "wallpaper_genero": wallpaper_genero,
+        "url_wallpaper": f"{PUBLIC_BASE_URL}/media/wallpapers/{nome_arquivo}",
+        "url_thumbnail": f"{PUBLIC_BASE_URL}/media/thumbnails/{nome_arquivo}",
+        "usuario_id": token.usuario_id
     }
 
-    # 🌟 CORREÇÃO 4: Adicionado o .delay() para ir para a fila real do Celery
-    processar_wallpaper_task.delay(dict_info) 
+    processar_wallpaper_task.delay(dict_info)
 
-    return {"message": "Wallpaper enviado com sucesso! O processamento iniciou em background."}
-
+    return {
+        "message": "Wallpaper enviado com sucesso! Processamento iniciado em background."
+    }
 
 
 # Mostra todos os wallpapers cadastrados

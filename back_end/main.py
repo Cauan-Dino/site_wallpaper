@@ -1,8 +1,8 @@
-from fastapi import FastAPI,HTTPException,Depends
-from routers.usuario import usuario_path 
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from routers.wallpapers import wallpaper_router
 from auth_router import auth_router
+from routers.wallpapers import wallpaper_router
+from routers.usuario import usuario_path
 
 app = FastAPI()
 # Isso faz com que a pasta "static" fique acessível via URL
