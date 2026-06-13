@@ -45,3 +45,7 @@ class BODYEnviarEmailParaExcluirConta(BaseModel):
 # Body que confirma a exclusao da conta caso o usuario clique no email
 class BODYConfirmarExclusaoConta(BaseModel):
     token: str
+
+# Modelo Pydantic para validar o corpo da requisição que vem do Front-end
+class BODYLoginRequest(BaseModel):
+    token: str

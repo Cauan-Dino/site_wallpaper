@@ -67,6 +67,8 @@ async def cadastrar_usuario(body: BODYUsuarioCadastro, db: Session = Depends(ses
 
     return {'message':'Usuário cadastrado com sucesso!'}
 
+
+
 # Permite o usuario fazer login
 @usuario_path.post('/login')
 async def login(body: BODYUsuarioLogin, db: Session = Depends(sessao_db)):
@@ -77,6 +79,14 @@ async def login(body: BODYUsuarioLogin, db: Session = Depends(sessao_db)):
             status_code=401,
             detail='Senha ou email incorretos!'
         )
+    
+    # Verifica se o usuario fez login pelo google
+    if usuario.google_id and not usuario.usuario_senha:
+        raise HTTPException(
+            status_code=400,
+            detail='Esta conta foi criada via Google. Por favor, faça login com o Google ou defina uma senha.'
+        )
+
     # Verifica se a senha esta correta
     if not bcrypt_context.verify(body.usuario_senha,usuario.usuario_senha):
         raise HTTPException(

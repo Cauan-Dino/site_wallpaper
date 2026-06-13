@@ -99,14 +99,15 @@ async def upload_wallpaper(
         with Image.open(caminho_temporario) as img:
             img.load()
     except Exception:
+        if os.path.exists(caminho_temporario):
+            os.remove(caminho_temporario)
         raise HTTPException(status_code=400, detail="Arquivo não é uma imagem válida")
+
     # =========================
     # ANTIVÍRUS
     # =========================
-    verificar_virus_path(caminho_temporario)
     
-    if os.path.exists(caminho_temporario):
-        os.remove(caminho_temporario)
+    verificar_virus_path(caminho_temporario)
 
     # =========================
     # PAYLOAD CELERY
@@ -120,13 +121,12 @@ async def upload_wallpaper(
         "url_thumbnail": f"{PUBLIC_BASE_URL}/media/thumbnails/{nome_arquivo}",
         "usuario_id": token.usuario_id
     }
-
+    
     processar_wallpaper_task.delay(dict_info)
 
     return {
         "message": "Wallpaper enviado com sucesso! Processamento iniciado em background."
     }
-
 
 # Mostra todos os wallpapers cadastrados
 @wallpaper_router.get('/mostrar')

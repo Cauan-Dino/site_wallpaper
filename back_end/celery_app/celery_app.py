@@ -12,7 +12,10 @@ celery_app = Celery(
     'tarefas_livros',
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=['tasks']
+    include=[
+        'celery_app.tasks.tasks_enviar_email',
+        'celery_app.tasks.task_enviar_wallpaper_pro_site'
+    ]
 )
 
 celery_app.conf.update(

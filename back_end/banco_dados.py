@@ -2,7 +2,6 @@ from sqlalchemy.orm import Mapped,mapped_column,sessionmaker,Session,declarative
 from sqlalchemy import create_engine,ForeignKey,String
 from dotenv import load_dotenv
 import os
-import redis
 
 load_dotenv()
 
@@ -16,12 +15,25 @@ Base = declarative_base()
 class DBUsuario(Base):
     __tablename__ = 'usuario'
     usuario_id: Mapped[int] = mapped_column(index=True,primary_key=True)
+    google_id: Mapped[str] = mapped_column(unique=True,index=True,nullable=True)
     usuario_email: Mapped[str] = mapped_column(String(100),unique=True,index=True)
-    usuario_senha: Mapped[str] = mapped_column()
+    usuario_senha: Mapped[str] = mapped_column(nullable=True)
     usuario_nome: Mapped[str] = mapped_column(String(100),index=True)
-    ativo: Mapped[bool] = mapped_column(index=True)
+    foto_usuario: Mapped[str] = mapped_column(nullable=True)
+    ativo: Mapped[bool] = mapped_column(index=True,default=True)
 
     wallpaper = relationship('DBWallpapers',back_populates='usuario')
+
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+# Adicionar foto de perfil
+
 
 # Tabela Wallpapers
 class DBWallpapers(Base):
@@ -37,6 +49,7 @@ class DBWallpapers(Base):
     usuario_id: Mapped[str] = mapped_column(ForeignKey('usuario.usuario_id'),index=True)
 
     usuario = relationship('DBUsuario',back_populates='wallpaper')
+
 
 Base.metadata.create_all(bind=engine)
 
