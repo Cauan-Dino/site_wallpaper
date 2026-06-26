@@ -7,10 +7,12 @@ from google.auth.transport import requests
 from banco_dados import sessao_db, Session,DBUsuario
 from auth_router import criar_token_access,criar_token_refresh
 from sqlalchemy import or_
+from fastapi.responses import RedirectResponse
 
 load_dotenv()
 
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
+GOOGLE_REDIRECT_URI = os.getenv('GOOGLE_REDIRECT_URI')
 
 router = APIRouter(
     tags=['Google autenticação']

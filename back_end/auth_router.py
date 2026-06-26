@@ -20,6 +20,12 @@ ALGORITHM = os.getenv("ALGORITHM")
 TEMPO_REFRESH_TOKEN = int(os.getenv("TEMPO_REFRESH_TOKEN"))
 TEMPO_ACCESS_TOKEN = int(os.getenv("TEMPO_ACCESS_TOKEN"))
 
+# ===========
+#   GOOGLE
+# ===========
+
+
+
 def criar_token_access(email: EmailStr,db: Session = Depends(sessao_db)):
     tempo = datetime.now(timezone.utc) + timedelta(minutes=TEMPO_ACCESS_TOKEN)
     usuario = db.query(DBUsuario).filter(DBUsuario.usuario_email == email).first()
