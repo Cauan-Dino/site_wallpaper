@@ -7,6 +7,7 @@ from pydantic import EmailStr
 from datetime import datetime,timedelta,timezone
 from fastapi import Depends,HTTPException,APIRouter
 from fastapi.security import OAuth2PasswordBearer
+from redis_config import redis_client
 
 auth_router = APIRouter(
     prefix='/auth',
@@ -73,6 +74,10 @@ def criar_token_refresh(email: EmailStr,db: Session = Depends(sessao_db)):
     
     token = jwt.encode(dict_info,SECRET_KEY,ALGORITHM)
 
+    key = f'refresh:{usuario.usuario_id}'
+    # Adiciona o token no redis
+    redis_client.set(name=key,value=token,ex=tempo)
+
     return token
 
 def verificar_token_access(token: str = Depends(oauth_token),db: Session = Depends(sessao_db)):
@@ -120,6 +125,15 @@ def verificar_token_refresh(token: str = Depends(oauth_token), db: Session = Dep
             status_code=400,
             detail='Token precisa ser do tipo refresh'
         )
+    
+    # Verifica se o token é o mesmo que está no redis
+    token_redis = redis_client.get(f'refresh:{usuario_id}')
+    if not token_redis or token_redis != token:
+        raise HTTPException(
+            status_code=401,
+            detail='Token inválido ou diferente do que está salvo no cache!'
+        )
+
     usuario = db.query(DBUsuario).filter(DBUsuario.usuario_id == usuario_id).first()
     if not usuario:
         raise HTTPException(
@@ -137,7 +151,9 @@ def verificar_token_refresh(token: str = Depends(oauth_token), db: Session = Dep
 @auth_router.post('/refresh')
 async def gerar_token_refresh(usuario: DBUsuario = Depends(verificar_token_refresh), db: Session = Depends(sessao_db)):
     access_token = criar_token_access(usuario.usuario_email,db)
+    refresh_token = criar_token_refresh(usuario.usuario_email,db)
     return {
-        'access_token':access_token,
+        'access_token': access_token,
+        'refresh_token': refresh_token,
         'type':'Bearer'
     }

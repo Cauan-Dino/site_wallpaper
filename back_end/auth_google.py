@@ -7,7 +7,6 @@ from google.auth.transport import requests
 from banco_dados import sessao_db, Session,DBUsuario
 from auth_router import criar_token_access,criar_token_refresh
 from sqlalchemy import or_
-from fastapi.responses import RedirectResponse
 
 load_dotenv()
 
